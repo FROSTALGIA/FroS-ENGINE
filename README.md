@@ -1,2 +1,22 @@
 # FroS-ENGINE
-A modular C++ game engine focused on style, polish, and optimization, targeting games for everyday PCs.
+A modular C++ game engine focused on style, polish, and optimization, designed to create games that run well on everyday PCs.
+
+## Version
+0.1.0.1-beta
+
+## Technologies
+- C++20
+- Diligent Engine
+- GLFW
+- GLM
+- Dear ImGui
+- ImGuizmo
+- tinygltf
+- Jolt Physics
+- miniaudio
+- EnTT
+
+## License
+MIT License.
+
+See LICENSE and THIRD_PARTY_NOTICES.md for details.
