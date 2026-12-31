@@ -1,0 +1,15 @@
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\bin\Debug\net10.0\FroSE.ScriptCore.deps.json
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\bin\Debug\net10.0\FroSE.ScriptCore.runtimeconfig.json
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\bin\Debug\net10.0\FroSE.ScriptCore.runtimeconfig.dev.json
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\bin\Debug\net10.0\FroSE.ScriptCore.dll
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\bin\Debug\net10.0\FroSE.ScriptCore.pdb
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.GeneratedMSBuildEditorConfig.editorconfig
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.AssemblyInfoInputs.cache
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.AssemblyInfo.cs
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.csproj.CoreCompileInputs.cache
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.dll
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\refint\FroSE.ScriptCore.dll
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.pdb
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.ScriptCore.genruntimeconfig.cache
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\ref\FroSE.ScriptCore.dll
+E:\TEST\FroSEngine\FroSEngine\Scripting\FroSE.ScriptCore\obj\Debug\net10.0\FroSE.Sc.BA1BF264.Up2Date
