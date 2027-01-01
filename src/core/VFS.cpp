@@ -124,6 +124,18 @@ namespace {
         return s;
     }
 
+    void VfsTrace(const std::string& msg) {
+        std::ofstream f(
+            EngineConfig::GetExeDir() / "vfs_trace.txt",
+            std::ios::app
+        );
+
+        if (f.is_open()) {
+            f << msg << '\n';
+            f.flush();
+        }
+    }
+
     bool readFileFully(const std::filesystem::path& path, std::vector<uint8_t>& out) {
         std::ifstream f(path, std::ios::binary | std::ios::ate);
         if (!f.is_open()) return false;
@@ -150,22 +162,39 @@ VFS& VFS::Get() {
 }
 
 bool VFS::Init() {
+    VfsTrace("VFS Init: entered");
+
     if (m_Initialized) return true;
 
     int mode = 1;
     if (auto* cv = CVarRegistry::Get().Find("res_PackMode"))
         mode = cv->iValue;
+
     m_PackMode = std::clamp(mode, 0, 2);
 
     m_Entries.clear();
     m_PackFiles.clear();
 
-    if (m_PackMode >= 1) ScanPackFolder();    // packs имеют приоритет
-    if (m_PackMode <= 1) ScanResourceFolder(); // диск — только как fallback в режиме 1
+    VfsTrace("VFS Init: before ScanPackFolder");
+
+    if (m_PackMode >= 1)
+        ScanPackFolder();
+
+    VfsTrace("VFS Init: after ScanPackFolder");
+    VfsTrace("VFS Init: before ScanResourceFolder");
+
+    if (m_PackMode <= 1)
+        ScanResourceFolder();
+
+    VfsTrace("VFS Init: after ScanResourceFolder");
 
     m_Initialized = true;
+
     FROS_LOG_INFO("VFS initialized: mode=%d, packs=%zu, files=%zu",
         m_PackMode, m_PackFiles.size(), m_Entries.size());
+
+    VfsTrace("VFS Init: completed");
+
     return true;
 }
 
@@ -183,7 +212,12 @@ void VFS::Reload() {
 void VFS::ScanPackFolder() {
     namespace fs = std::filesystem;
     std::error_code ec;
+
+    VfsTrace("ScanPackFolder: entered");
+
     auto root = EngineConfig::GetEngineRoot();
+
+    VfsTrace("ScanPackFolder: engine root resolved");
 
     std::vector<fs::path> roots = {
         root / "GameSDK",
@@ -191,25 +225,79 @@ void VFS::ScanPackFolder() {
         EngineConfig::GetExeDir()
     };
 
-    for (const auto& dir : roots) {
-        if (!fs::exists(dir, ec) || ec) { ec.clear(); continue; }
+    for (size_t rootIndex = 0; rootIndex < roots.size(); ++rootIndex) {
+        const auto& dir = roots[rootIndex];
+
+        VfsTrace(
+            "Checking root[" + std::to_string(rootIndex) + "]: " +
+            EngineConfig::PathToUtf8(dir)
+        );
+
+        if (!fs::exists(dir, ec) || ec) {
+            ec.clear();
+            VfsTrace("Root does not exist or cannot be accessed");
+            continue;
+        }
+
+        VfsTrace("Root exists; before directory iteration");
+
+        size_t entryIndex = 0;
 
         for (auto& entry : fs::directory_iterator(dir, ec)) {
-            if (ec) { ec.clear(); continue; }
+            if (ec) {
+                ec.clear();
+                continue;
+            }
+
+            ++entryIndex;
+
+            std::string path = EngineConfig::PathToUtf8(entry.path());
+
+            VfsTrace(
+                "Entry " + std::to_string(entryIndex) +
+                ": before is_regular_file: " + path
+            );
+
             std::error_code fec;
-            if (!entry.is_regular_file(fec) || fec) continue;
+
+            if (!entry.is_regular_file(fec) || fec) {
+                VfsTrace("Entry is not a regular file");
+                continue;
+            }
+
+            VfsTrace("Entry is a regular file");
 
             auto ext = ToLower(entry.path().extension().string());
-            if (ext != ".glfut") continue;
 
-            if (LoadPack(entry.path().string())) {
-                m_PackFiles.push_back(entry.path().string());
+            if (ext != ".glfut")
+                continue;
+
+            VfsTrace("Found GLFUT: " + path);
+            VfsTrace("Before LoadPack call");
+
+            bool loaded = LoadPack(entry.path());
+
+            VfsTrace(
+                loaded
+                ? "After LoadPack: success"
+                : "After LoadPack: failed"
+            );
+
+            if (loaded) {
+                m_PackFiles.push_back(entry.path());
             }
         }
+
+        VfsTrace("Root scan completed");
     }
+
+    VfsTrace("ScanPackFolder: completed");
 }
 
-bool VFS::LoadPack(const std::string& glfutPath) {
+bool VFS::LoadPack(const std::filesystem::path& glfutPath) {
+    const std::string pathForLog = EngineConfig::PathToUtf8(glfutPath);
+
+    VfsTrace("LoadPack: entered");
     try {
         namespace fs = std::filesystem;
 
@@ -228,7 +316,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (ec || rawSize < sizeof(GlfutHeader)) {
             FROS_LOG_WARN(
                 "VFS: '%s' is too small or unreadable",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -238,7 +326,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
             FROS_LOG_WARN(
                 "VFS: '%s' is too large",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -250,7 +338,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (!f.is_open()) {
             FROS_LOG_WARN(
                 "VFS: cannot open '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -269,7 +357,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (f.gcount() != sizeof(hdr)) {
             FROS_LOG_WARN(
                 "VFS: incomplete header in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -282,7 +370,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (std::memcmp(hdr.magic, GLFUT_MAGIC, 4) != 0) {
             FROS_LOG_WARN(
                 "VFS: bad magic in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -291,7 +379,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
             FROS_LOG_WARN(
                 "VFS: unsupported version %u in '%s'",
                 hdr.version,
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -299,7 +387,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (hdr.reserved != 0) {
             FROS_LOG_WARN(
                 "VFS: invalid reserved field in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -307,7 +395,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (hdr.flags & ~(GLFUT_FLAG_COMPRESSED | GLFUT_FLAG_ENCRYPTED)) {
             FROS_LOG_WARN(
                 "VFS: unknown flags in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -316,7 +404,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (hdr.fileSize != actualFileSize) {
             FROS_LOG_WARN(
                 "VFS: file size mismatch in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -332,7 +420,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (hdr.fileCount > MAX_GLFUT_FILES) {
             FROS_LOG_WARN(
                 "VFS: too many files in '%s': %u",
-                glfutPath.c_str(),
+                pathForLog.c_str(),
                 hdr.fileCount
             );
             return false;
@@ -341,7 +429,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (hdr.tableOffset < sizeof(GlfutHeader)) {
             FROS_LOG_WARN(
                 "VFS: invalid table offset in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -364,7 +452,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
             FROS_LOG_WARN(
                 "VFS: invalid table range in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -383,7 +471,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
             FROS_LOG_WARN(
                 "VFS: invalid data offset in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -408,7 +496,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
             if (f.gcount() != static_cast<std::streamsize>(tableSize)) {
                 FROS_LOG_WARN(
                     "VFS: incomplete table in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -435,7 +523,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
         if (availableNamesSize > MAX_GLFUT_NAMES_SIZE) {
             FROS_LOG_WARN(
                 "VFS: name table too large in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -448,7 +536,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
                 FROS_LOG_WARN(
                     "VFS: invalid name length in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -456,7 +544,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
             if (nameLen > availableNamesSize - nameOffset) {
                 FROS_LOG_WARN(
                     "VFS: name table exceeds bounds in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -471,7 +559,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
             if (f.gcount() != static_cast<std::streamsize>(nameLen)) {
                 FROS_LOG_WARN(
                     "VFS: incomplete filename in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -531,7 +619,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
             if (invalidPath) {
                 FROS_LOG_WARN(
                     "VFS: invalid resource path in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -549,7 +637,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
             FROS_LOG_WARN(
                 "VFS: invalid name table size in '%s'",
-                glfutPath.c_str()
+                pathForLog.c_str()
             );
             return false;
         }
@@ -583,7 +671,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
                 FROS_LOG_WARN(
                     "VFS: resource too large in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -591,7 +679,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
             if (compressed && entry.storedSize < 4) {
                 FROS_LOG_WARN(
                     "VFS: invalid compressed block in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -601,7 +689,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
                 FROS_LOG_WARN(
                     "VFS: invalid uncompressed size in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -617,7 +705,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
                 FROS_LOG_WARN(
                     "VFS: resource points outside pack in '%s'",
-                    glfutPath.c_str()
+                    pathForLog.c_str()
                 );
                 return false;
             }
@@ -644,7 +732,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
 
         FROS_LOG_INFO(
             "VFS: loaded pack '%s' (%u files)",
-            glfutPath.c_str(),
+            pathForLog.c_str(),
             hdr.fileCount
         );
 
@@ -653,7 +741,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
     catch (const std::exception& e) {
         FROS_LOG_WARN(
             "VFS: LoadPack('%s') failed: %s",
-            glfutPath.c_str(),
+            pathForLog.c_str(),
             e.what()
         );
 
@@ -662,7 +750,7 @@ bool VFS::LoadPack(const std::string& glfutPath) {
     catch (...) {
         FROS_LOG_WARN(
             "VFS: LoadPack('%s') failed (unknown error)",
-            glfutPath.c_str()
+            pathForLog.c_str()
         );
 
         return false;
@@ -732,6 +820,8 @@ bool VFS::ReadBytes(const std::string& relPathIn, std::vector<uint8_t>& out) {
 bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
     // При любой ошибке результат должен быть пустым.
     out.clear();
+    const std::string packPathForLog =
+        EngineConfig::PathToUtf8(vf.sourcePack);
 
     try {
         namespace fs = std::filesystem;
@@ -748,7 +838,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
         if (ec) {
             FROS_LOG_WARN(
                 "VFS: cannot get size of pack '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -758,7 +848,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
         if (vf.offset > packSize) {
             FROS_LOG_WARN(
                 "VFS: invalid resource offset in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -776,7 +866,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
             FROS_LOG_WARN(
                 "VFS: resource size exceeds supported limits in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -784,7 +874,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
         if (vf.compressed && vf.storedSize < 4) {
             FROS_LOG_WARN(
                 "VFS: invalid compressed resource in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -794,7 +884,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
             FROS_LOG_WARN(
                 "VFS: stored/original size mismatch in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -805,7 +895,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
             FROS_LOG_WARN(
                 "VFS: resource offset is too large in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -822,7 +912,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
             FROS_LOG_WARN(
                 "VFS: resource exceeds pack boundaries in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -836,7 +926,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
         if (!f.is_open()) {
             FROS_LOG_WARN(
                 "VFS: cannot open pack '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -849,7 +939,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
         if (!f) {
             FROS_LOG_WARN(
                 "VFS: failed to seek resource in '%s'",
-                vf.sourcePack.c_str()
+                packPathForLog.c_str()
             );
             return false;
         }
@@ -869,7 +959,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
             if (f.gcount() != sizeof(nonce)) {
                 FROS_LOG_WARN(
                     "VFS: incomplete nonce in '%s'",
-                    vf.sourcePack.c_str()
+                    packPathForLog.c_str()
                 );
                 return false;
             }
@@ -888,7 +978,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
                 FROS_LOG_WARN(
                     "VFS: incomplete resource data in '%s'",
-                    vf.sourcePack.c_str()
+                    packPathForLog.c_str()
                 );
                 return false;
             }
@@ -921,7 +1011,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
             if (stored.size() < 4) {
                 FROS_LOG_WARN(
                     "VFS: compressed data is too small in '%s'",
-                    vf.sourcePack.c_str()
+                    packPathForLog.c_str()
                 );
                 return false;
             }
@@ -939,7 +1029,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
             if (uncompressedSize != vf.originalSize) {
                 FROS_LOG_WARN(
                     "VFS: decompressed size mismatch in '%s'",
-                    vf.sourcePack.c_str()
+                    packPathForLog.c_str()
                 );
                 return false;
             }
@@ -952,7 +1042,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
                 FROS_LOG_WARN(
                     "VFS: compressed block is too large in '%s'",
-                    vf.sourcePack.c_str()
+                    packPathForLog.c_str()
                 );
                 return false;
             }
@@ -979,7 +1069,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
                 FROS_LOG_WARN(
                     "VFS: LZ4 decompression failed for '%s'",
-                    vf.sourcePack.c_str()
+                    packPathForLog.c_str()
                 );
                 return false;
             }
@@ -1002,7 +1092,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
         FROS_LOG_WARN(
             "VFS: ReadFromPack('%s') failed: %s",
-            vf.sourcePack.c_str(),
+            packPathForLog.c_str(),
             e.what()
         );
 
@@ -1013,7 +1103,7 @@ bool VFS::ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out) {
 
         FROS_LOG_WARN(
             "VFS: ReadFromPack('%s') failed (unknown error)",
-            vf.sourcePack.c_str()
+            packPathForLog.c_str()
         );
 
         return false;

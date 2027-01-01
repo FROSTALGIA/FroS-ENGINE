@@ -3,6 +3,7 @@
 #include <vector>
 #include <unordered_map>
 #include <cstdint>
+#include <filesystem>
 
 // Виртуальная файловая система:
 //   - читает файлы из Resource/ (developer mode)
@@ -47,7 +48,7 @@ private:
     VFS() = default;
 
     struct VFSFile {
-        std::string sourcePack;   // "" = диск, иначе путь к .glfut
+        std::filesystem::path sourcePack;   // "" = диск, иначе путь к .glfut
         uint64_t    offset = 0;   // от начала файла
         uint32_t    storedSize = 0;
         uint32_t    originalSize = 0;
@@ -56,11 +57,11 @@ private:
     };
 
     std::unordered_map<std::string, VFSFile> m_Entries;
-    std::vector<std::string> m_PackFiles;
+    std::vector<std::filesystem::path> m_PackFiles;
     int  m_PackMode = 1;
     bool m_Initialized = false;
 
-    bool LoadPack(const std::string& glfutPath);
+    bool LoadPack(const std::filesystem::path& glfutPath);
     void ScanPackFolder();
     void ScanResourceFolder();
     bool ReadFromPack(const VFSFile& vf, std::vector<uint8_t>& out);

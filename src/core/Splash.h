@@ -99,7 +99,7 @@ private:
             HGDIOBJ oldFont = SelectObject(hdc, titleFont);
             SetTextColor(hdc, RGB(63, 140, 135));
             RECT trc = { 0, h / 5, w, h / 2 };
-            DrawTextW(hdc, L"FroS ENGINE", -1, &trc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(hdc, L"FroS:ENGINE", -1, &trc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
             // Progress bar
             int barX = 20, barY = h - 66, barW = w - 40, barH = 14;
@@ -127,7 +127,7 @@ private:
             RECT lrc = { 20, h - 44, w / 2 + 100, h - 16 };
             DrawTextW(hdc, g_status.c_str(), -1, &lrc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             RECT rrc = { w / 2, h - 44, w - 20, h - 16 };
-            DrawTextW(hdc, L"FroS:ENGINE 0.1.0.1-beta", -1, &rrc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(hdc, L"FroS:ENGINE 0.1.1.1-beta", -1, &rrc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
             SelectObject(hdc, oldFont);
             DeleteObject(titleFont);

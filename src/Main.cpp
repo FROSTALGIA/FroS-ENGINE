@@ -43,18 +43,33 @@ static FILE* g_DbgFile = nullptr;
 
 static void Mark(const char* msg) {
     if (!g_DbgFile) {
-        char exePath[MAX_PATH] = {};
-        GetModuleFileNameA(NULL, exePath, MAX_PATH);
-        std::string dir(exePath);
-        size_t pos = dir.find_last_of("\\/");
-        if (pos != std::string::npos) dir = dir.substr(0, pos);
-        std::string path = dir + "\\debug_trace.txt";
-        g_DbgFile = fopen(path.c_str(), "w");
+        wchar_t exePath[MAX_PATH] = {};
+
+        DWORD len = GetModuleFileNameW(
+            nullptr,
+            exePath,
+            MAX_PATH
+        );
+
+        if (len == 0 || len >= MAX_PATH)
+            return;
+
+        std::wstring dir(exePath);
+        size_t pos = dir.find_last_of(L"\\/");
+
+        if (pos != std::wstring::npos)
+            dir = dir.substr(0, pos);
+
+        std::wstring path = dir + L"\\debug_trace.txt";
+
+        g_DbgFile = _wfopen(path.c_str(), L"w");
+
         if (g_DbgFile) {
             fprintf(g_DbgFile, "=== FroS debug trace ===\n");
             fflush(g_DbgFile);
         }
     }
+
     if (g_DbgFile) {
         fprintf(g_DbgFile, "%s\n", msg);
         fflush(g_DbgFile);
@@ -96,7 +111,7 @@ int main() {
 
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-    g_Window = glfwCreateWindow(1600, 900, "FroS:ENGINE 0.1.0.1-beta", nullptr, nullptr);
+    g_Window = glfwCreateWindow(1600, 900, "FroS:ENGINE 0.1.1.1-beta", nullptr, nullptr);
     if (!g_Window) {
         FROS_LOG_CRITICAL("Failed to create GLFW window.");
         SplashScreen::Close();
@@ -161,6 +176,7 @@ int main() {
     SplashScreen::SetProgress(0.55f, L"Loading shaders & geometry...");
 
     {
+        Mark("before VFS::Init");
         VFS::Get().Init();
         Mark("after VFS::Init");
 
